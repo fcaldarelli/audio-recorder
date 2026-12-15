@@ -46,6 +46,11 @@ sudo apt install libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-de
 Su macOS per un binario universal (Apple Silicon + Intel):
 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`.
 
+Su Windows per la versione a 32 bit: `-A Win32` (64 bit: `-A x64`).
+
+Versione dell'applicazione (predefinita in `CMakeLists.txt`): `-DAPP_VERSION_STRING=1.1.0`.
+Nelle build da tag la CI la ricava dal tag stesso.
+
 Risultato:
 - Windows: `build/Release/AudioRecorder.exe`
 - macOS: `build/AudioRecorder.app`
@@ -53,10 +58,12 @@ Risultato:
 
 ## Build automatiche (GitHub Actions)
 
-`.github/workflows/build.yml` compila per Windows x64, macOS universal e Linux x64 a ogni push e
-pull request; i pacchetti sono scaricabili dagli *artifacts* dell'esecuzione.
-Creando un tag `v*` (es. `git tag v1.0.0 && git push --tags`) viene pubblicata una GitHub Release
-con i tre pacchetti allegati.
+`.github/workflows/build.yml` compila per Windows x64, Windows x86 (32 bit), macOS universal e
+Linux x64 a ogni tag `v*` e pull request (o manualmente); i pacchetti sono scaricabili dagli
+*artifacts* dell'esecuzione. Il nome dei pacchetti contiene la versione ricavata dal tag
+(es. `v1.1.0` → `AudioRecorder-v_1_1_0-windows-x64.zip`), oppure `dev_<commit>` se non c'è un tag.
+Creando un tag `v*` (es. `git tag v1.1.0 && git push --tags`) viene pubblicata una GitHub Release
+con tutti i pacchetti allegati.
 
 ## Utilizzo
 

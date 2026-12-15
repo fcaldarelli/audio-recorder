@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(AudioRecorder VERSION 1.0.0 LANGUAGES C CXX)
+# Versione dell'applicazione: la CI la passa dal tag (v1.1.0 -> -DAPP_VERSION_STRING=1.1.0).
+# Può contenere un suffisso (es. 1.2.0-beta1); per i metadati numerici si usa la parte iniziale.
+set(APP_VERSION_STRING "1.0.0" CACHE STRING "Versione dell'applicazione (es. 1.1.0)")
+string(REGEX MATCH "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?" _app_version_num "${APP_VERSION_STRING}")
+if(NOT _app_version_num)
+  message(FATAL_ERROR "APP_VERSION_STRING non valida: '${APP_VERSION_STRING}' (atteso es. 1.1.0)")
+endif()
+
+project(AudioRecorder VERSION ${_app_version_num} LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX)  # icona nella barra dei menu (Cocoa)
 endif()
@@ -42,7 +50,16 @@ else()
 endif()
 
 if(WIN32)
-  add_executable(AudioRecorder WIN32 ${APP_SOURCES} windows/app.rc)
+  # Risorse di versione dell'exe, generate dalla versione del progetto.
+  foreach(_part MAJOR MINOR PATCH TWEAK)
+    if("${PROJECT_VERSION_${_part}}" STREQUAL "")
+      set(APP_VERSION_${_part} 0)
+    else()
+      set(APP_VERSION_${_part} ${PROJECT_VERSION_${_part}})
+    endif()
+  endforeach()
+  configure_file(windows/app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
+  add_executable(AudioRecorder WIN32 ${APP_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
 elseif(APPLE)
   add_executable(AudioRecorder MACOSX_BUNDLE ${APP_SOURCES})
   set_target_properties(AudioRecorder PROPERTIES
@@ -72,7 +89,7 @@ else()
 endif()
 
 target_compile_definitions(AudioRecorder PRIVATE
-  APP_VERSION="${PROJECT_VERSION}"
+  APP_VERSION="${APP_VERSION_STRING}"
   $<$<BOOL:${WIN32}>:_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN>)
 
 target_link_libraries(AudioRecorder PRIVATE fltk::fltk miniaudio mp3lame)

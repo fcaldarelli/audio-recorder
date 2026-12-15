@@ -19,6 +19,10 @@ jobs:
         include:
           - name: windows-x64
             os: windows-latest
+            arch: x64
+          - name: windows-x86
+            os: windows-latest
+            arch: Win32
           - name: macos-universal
             os: macos-latest
           - name: linux-x64
@@ -26,6 +30,20 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # Versione nel nome dei pacchetti: tag v1.1.0 -> v_1_1_0, altrimenti dev_<commit>.
+      - name: Versione
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            APP_VERSION="${GITHUB_REF_NAME#v}"
+            VER="v_$(echo "$APP_VERSION" | tr '.-' '__')"
+          else
+            APP_VERSION=""   # build non da tag: resta la versione predefinita di CMakeLists.txt
+            VER="dev_${GITHUB_SHA::7}"
+          fi
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "PKG=AudioRecorder-${VER}-${{ matrix.name }}" >> "$GITHUB_ENV"
 
       - name: Dipendenze di sistema (Linux)
         if: runner.os == 'Linux'
@@ -39,8 +57,13 @@ jobs:
         shell: bash
         run: |
           EXTRA=""
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"
+          if [ -n "$APP_VERSION" ]; then
+            EXTRA="-DAPP_VERSION_STRING=$APP_VERSION"
+          fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            EXTRA="$EXTRA -A ${{ matrix.arch }}"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            EXTRA="$EXTRA -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"
           fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $EXTRA
 
@@ -54,7 +77,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item build/Release/AudioRecorder.exe dist/
           Copy-Item README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath AudioRecorder-${{ matrix.name }}.zip
+          Compress-Archive -Path dist/* -DestinationPath "$env:PKG.zip"
 
       - name: Pacchetto (macOS)
         if: runner.os == 'macOS'
@@ -64,8 +87,8 @@ jobs:
           mkdir dist
           cp -R build/AudioRecorder.app dist/
           cp README.md dist/
-          (cd dist && ditto -c -k --sequesterRsrc --keepParent AudioRecorder.app ../AudioRecorder-${{ matrix.name }}.zip)
-          (cd dist && zip -q ../AudioRecorder-${{ matrix.name }}.zip README.md)
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent AudioRecorder.app ../$PKG.zip)
+          (cd dist && zip -q ../$PKG.zip README.md)
 
       - name: Pacchetto (Linux)
         if: runner.os == 'Linux'
@@ -73,14 +96,14 @@ jobs:
           mkdir -p dist/AudioRecorder
           cp build/AudioRecorder README.md dist/AudioRecorder/
           strip dist/AudioRecorder/AudioRecorder
-          tar -C dist -czf AudioRecorder-${{ matrix.name }}.tar.gz AudioRecorder
+          tar -C dist -czf $PKG.tar.gz AudioRecorder
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AudioRecorder-${{ matrix.name }}
+          name: ${{ env.PKG }}
           path: |
-            AudioRecorder-${{ matrix.name }}.zip
-            AudioRecorder-${{ matrix.name }}.tar.gz
+            ${{ env.PKG }}.zip
+            ${{ env.PKG }}.tar.gz
           if-no-files-found: error
 
   release:
