@@ -32,7 +32,7 @@ jobs:
             os: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Versione nel nome dei pacchetti: tag v1.1.0 -> v_1_1_0, altrimenti dev_<commit>.
       - name: Versione
@@ -101,7 +101,7 @@ jobs:
           strip dist/AudioRecorder/AudioRecorder
           tar -C dist -czf $PKG.tar.gz AudioRecorder
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PKG }}
           path: |
@@ -115,11 +115,11 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*
           generate_release_notes: true

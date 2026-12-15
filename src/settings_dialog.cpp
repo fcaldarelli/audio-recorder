@@ -1,5 +1,6 @@
 #include "settings_dialog.h"
 
+#include "folder_picker.h"
 #include "paths.h"
 
 #include <FL/Fl.H>
@@ -9,7 +10,6 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Input.H>
-#include <FL/Fl_Native_File_Chooser.H>
 #include <FL/Fl_Return_Button.H>
 #include <FL/fl_draw.H>
 
@@ -276,13 +276,10 @@ class SettingsDialog {
   }
   static void onBrowse(Fl_Widget*, void* d) {
     auto* self = static_cast<SettingsDialog*>(d);
-    Fl_Native_File_Chooser chooser;
-    chooser.title("Cartella di destinazione delle registrazioni");
-    chooser.type(Fl_Native_File_Chooser::BROWSE_DIRECTORY);
-    chooser.options(Fl_Native_File_Chooser::NEW_FOLDER);
-    if (*self->outputDir_->value()) chooser.directory(self->outputDir_->value());
-    if (chooser.show() == 0 && chooser.filename()) {
-      self->outputDir_->value(chooser.filename());
+    std::string folder;
+    if (pickFolder(self->win_.get(), "Cartella di destinazione delle registrazioni",
+                   self->outputDir_->value(), folder)) {
+      self->outputDir_->value(folder.c_str());
       self->updatePreview();
     }
   }

@@ -37,6 +37,7 @@ set(APP_SOURCES
   src/vu_meter.cpp
   src/main_window.cpp
   src/settings_dialog.cpp
+  src/folder_picker.cpp
   src/tray_icon_image.cpp
 )
 
@@ -94,7 +95,7 @@ target_compile_definitions(AudioRecorder PRIVATE
 
 target_link_libraries(AudioRecorder PRIVATE fltk::fltk miniaudio mp3lame)
 if(WIN32)
-  target_link_libraries(AudioRecorder PRIVATE shell32)
+  target_link_libraries(AudioRecorder PRIVATE shell32 ole32)
 elseif(APPLE)
   target_link_libraries(AudioRecorder PRIVATE "-framework Cocoa")
 else()
