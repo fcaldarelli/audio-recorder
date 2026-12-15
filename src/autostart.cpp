@@ -17,13 +17,35 @@ namespace autostart {
 
 namespace {
 const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const wchar_t* kValueName = L"AudioRecorder";
+// Nome usato dalle versioni precedenti (una sola voce per tutte le copie del programma).
+const wchar_t* kLegacyValueName = L"AudioRecorder";
 
 std::wstring widen(const std::string& s) {
   int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
   std::wstring out(len > 0 ? len - 1 : 0, L'\0');
   if (len > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &out[0], len);
   return out;
+}
+
+// Una voce per cartella: copie del programma in cartelle diverse si avviano tutte.
+std::wstring valueName() { return L"AudioRecorder-" + widen(paths::folderKey(paths::programDir())); }
+
+std::wstring lowerW(std::wstring s) {
+  if (!s.empty()) CharLowerBuffW(&s[0], static_cast<DWORD>(s.size()));
+  return s;
+}
+
+// Rimuove la voce delle versioni precedenti se avvia proprio questo eseguibile.
+void removeLegacyValue(HKEY key) {
+  wchar_t buf[2048];
+  DWORD size = sizeof(buf) - sizeof(wchar_t), type = 0;
+  if (RegQueryValueExW(key, kLegacyValueName, nullptr, &type, reinterpret_cast<BYTE*>(buf),
+                       &size) != ERROR_SUCCESS ||
+      type != REG_SZ)
+    return;
+  buf[size / sizeof(wchar_t)] = L'\0';
+  if (lowerW(buf).find(lowerW(widen(paths::executablePath()))) != std::wstring::npos)
+    RegDeleteValueW(key, kLegacyValueName);
 }
 }  // namespace
 
@@ -34,13 +56,15 @@ bool setEnabled(bool enabled, std::string& error) {
     error = "Impossibile aprire la chiave di registro Run.";
     return false;
   }
+  removeLegacyValue(key);
+  const std::wstring name = valueName();
   LONG rc;
   if (enabled) {
     std::wstring cmd = L"\"" + widen(paths::executablePath()) + L"\" " + widen(kArgument);
-    rc = RegSetValueExW(key, kValueName, 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()),
+    rc = RegSetValueExW(key, name.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()),
                         static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t)));
   } else {
-    rc = RegDeleteValueW(key, kValueName);
+    rc = RegDeleteValueW(key, name.c_str());
     if (rc == ERROR_FILE_NOT_FOUND) rc = ERROR_SUCCESS;
   }
   RegCloseKey(key);
@@ -55,7 +79,7 @@ bool isEnabled() {
   HKEY key;
   if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
     return false;
-  LONG rc = RegQueryValueExW(key, kValueName, nullptr, nullptr, nullptr, nullptr);
+  LONG rc = RegQueryValueExW(key, valueName().c_str(), nullptr, nullptr, nullptr, nullptr);
   RegCloseKey(key);
   return rc == ERROR_SUCCESS;
 }
@@ -65,10 +89,14 @@ bool isEnabled() {
 namespace {
 
 #if defined(__APPLE__)
-const char* kId = "com.github.audiorecorder";
+const char* kLegacyId = "com.github.audiorecorder";  // versioni precedenti: una sola voce
+
+// Una voce per cartella: copie del programma in cartelle diverse si avviano tutte.
+std::string entryId() { return std::string(kLegacyId) + "." + paths::folderKey(paths::programDir()); }
 
 std::string entryDir() { return paths::join(paths::homeDir(), "Library/LaunchAgents"); }
-std::string entryPath() { return paths::join(entryDir(), std::string(kId) + ".plist"); }
+std::string entryPath() { return paths::join(entryDir(), entryId() + ".plist"); }
+std::string legacyEntryPath() { return paths::join(entryDir(), std::string(kLegacyId) + ".plist"); }
 
 std::string xmlEscape(const std::string& s) {
   std::string out;
@@ -83,6 +111,8 @@ std::string xmlEscape(const std::string& s) {
   return out;
 }
 
+std::string exeInEntry() { return xmlEscape(paths::executablePath()); }
+
 std::string entryContent() {
   return std::string(
              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -90,7 +120,7 @@ std::string entryContent() {
              "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
              "<plist version=\"1.0\">\n<dict>\n"
              "  <key>Label</key>\n  <string>") +
-         kId +
+         entryId() +
          "</string>\n"
          "  <key>ProgramArguments</key>\n  <array>\n"
          "    <string>" +
@@ -111,8 +141,14 @@ std::string configHome() {
   return paths::join(paths::homeDir(), ".config");
 }
 
+// Una voce per cartella: copie del programma in cartelle diverse si avviano tutte.
 std::string entryDir() { return paths::join(configHome(), "autostart"); }
-std::string entryPath() { return paths::join(entryDir(), "audiorecorder.desktop"); }
+std::string entryPath() {
+  return paths::join(entryDir(), "audiorecorder-" + paths::folderKey(paths::programDir()) + ".desktop");
+}
+std::string legacyEntryPath() { return paths::join(entryDir(), "audiorecorder.desktop"); }
+
+std::string exeInEntry() { return paths::executablePath(); }
 
 std::string entryContent() {
   // Nella riga Exec gli argomenti con spazi vanno tra virgolette.
@@ -134,9 +170,23 @@ std::string entryContent() {
 }
 #endif
 
+// Rimuove la voce delle versioni precedenti se avvia proprio questo eseguibile.
+void removeLegacyEntry() {
+  const std::string path = legacyEntryPath();
+  FILE* f = fl_fopen(path.c_str(), "rb");
+  if (!f) return;
+  std::string content;
+  char buf[4096];
+  size_t n;
+  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) content.append(buf, n);
+  std::fclose(f);
+  if (content.find(exeInEntry()) != std::string::npos) fl_unlink(path.c_str());
+}
+
 }  // namespace
 
 bool setEnabled(bool enabled, std::string& error) {
+  removeLegacyEntry();
   const std::string path = entryPath();
   if (!enabled) {
     if (paths::exists(path) && fl_unlink(path.c_str()) != 0) {

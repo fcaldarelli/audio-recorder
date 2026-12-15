@@ -13,6 +13,7 @@
 #include <FL/Fl_Return_Button.H>
 #include <FL/fl_draw.H>
 
+#include <algorithm>
 #include <ctime>
 #include <memory>
 
@@ -42,6 +43,14 @@ class SettingsDialog {
     win_->set_modal();
 
     int y = 12;
+    section(y, "Generale");
+    title_ = new Fl_Input(LX, y, FW, 25, "Titolo finestra e icona:");
+    title_->value(cfg_.windowTitle.c_str());
+    title_->tooltip(
+        "Titolo della finestra e del tooltip dell'icona nella barra di sistema.\n"
+        "Utile per distinguere più copie del programma. Vuoto = AudioRecorder.");
+    y += 38;
+
     section(y, "Ingresso audio");
     device_ = new Fl_Choice(LX, y, FW, 25, "Scheda audio predefinita:");
     addMenuItemLiteral(device_, "Predefinita di sistema");
@@ -163,6 +172,16 @@ class SettingsDialog {
         new Fl_Check_Button(LX - 4, y, FW, 25, "Avvia con il sistema e inizia a registrare");
     startWithSystem_->value(cfg_.startWithSystem ? 1 : 0);
     y += 28;
+#ifdef _WIN32
+    startAtBoot_ = new Fl_Check_Button(LX - 4, y, FW, 25,
+                                       "Registra all'accensione del PC anche senza accesso");
+    startAtBoot_->value(cfg_.startAtBoot ? 1 : 0);
+    startAtBoot_->tooltip(
+        "Un'attività pianificata avvia il programma in background all'accensione del PC\n"
+        "(senza finestra né icona) e registra finché un utente non apre il programma.\n"
+        "Richiede i permessi di amministratore.");
+    y += 28;
+#endif
     startMinimized_ =
         new Fl_Check_Button(LX - 4, y, FW, 25, "Avvia ridotto a icona nella barra di sistema");
     startMinimized_->value(cfg_.startMinimized ? 1 : 0);
@@ -190,6 +209,10 @@ class SettingsDialog {
 
     win_->size(W, y);
     win_->end();
+    // Centrata nell'area utile dello schermo (esclusa la barra delle applicazioni).
+    int sx, sy, sw, sh;
+    Fl::screen_work_area(sx, sy, sw, sh);
+    win_->position(sx + (sw - W) / 2, sy + std::max(0, (sh - y) / 2 - 15));
     updateModeWidgets();
     updatePreview();
   }
@@ -245,6 +268,11 @@ class SettingsDialog {
   }
 
   void save() {
+    std::string title = title_->value();
+    // Niente spazi iniziali/finali (il file di configurazione li rimuove comunque).
+    title.erase(0, title.find_first_not_of(" \t"));
+    title.erase(title.find_last_not_of(" \t") + 1);
+    cfg_.windowTitle = title;
     int d = device_->value();
     cfg_.defaultDevice = d <= 0 ? std::string() : devices_[static_cast<size_t>(d - 1)];
     int m = mode_->value();
@@ -262,6 +290,7 @@ class SettingsDialog {
     if (cfg_.fileFormat.empty()) cfg_.fileFormat = "%Y%M%D_%h%m%s.mp3";
     cfg_.autoRecord = autoRecord_->value() != 0;
     cfg_.startWithSystem = startWithSystem_->value() != 0;
+    if (startAtBoot_) cfg_.startAtBoot = startAtBoot_->value() != 0;
     cfg_.startMinimized = startMinimized_->value() != 0;
     cfg_.closeToTray = closeToTray_->value() != 0;
     saved_ = true;
@@ -297,6 +326,7 @@ class SettingsDialog {
   Fl_Choice* sampleRate_ = nullptr;
   Fl_Choice* channels_ = nullptr;
   Fl_Choice* algorithm_ = nullptr;
+  Fl_Input* title_ = nullptr;
   Fl_Input* outputDir_ = nullptr;
   Fl_Input* folderFormat_ = nullptr;
   Fl_Input* fileFormat_ = nullptr;
@@ -304,6 +334,7 @@ class SettingsDialog {
   Fl_Box* previewText_ = nullptr;
   Fl_Check_Button* autoRecord_ = nullptr;
   Fl_Check_Button* startWithSystem_ = nullptr;
+  Fl_Check_Button* startAtBoot_ = nullptr;  // solo Windows
   Fl_Check_Button* startMinimized_ = nullptr;
   Fl_Check_Button* closeToTray_ = nullptr;
 };

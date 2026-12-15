@@ -35,6 +35,7 @@ class MainWindow : public Fl_Double_Window {
   void startRecording();
   void stopRecording();
   void updateRecordButton();
+  void updateTitle();  // titolo della finestra e tooltip dell'icona (da config_.windowTitle)
   void setStatus(const std::string& text, bool error = false);
   void tick();
   void saveConfig();

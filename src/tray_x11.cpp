@@ -30,11 +30,13 @@ struct TrayIcon::Impl {
   TrayWindow* window = nullptr;
   Window dockedTo = 0;  // finestra del pannello che ci ospita (0 = non agganciata)
   bool recording = false;
+  std::string title = "AudioRecorder";
   Atom selectionAtom = 0;
   Atom opcodeAtom = 0;
   Atom xembedInfoAtom = 0;
 
   void poll();
+  void updateToolTip();
   void dock(Window owner);
   void undock();
   static void onPoll(void* data) {
@@ -161,6 +163,12 @@ void TrayIcon::Impl::poll() {
   if (owner != None) dock(owner);
 }
 
+void TrayIcon::Impl::updateToolTip() {
+  if (!window) return;
+  std::string tip = title + (recording ? " - registrazione in corso" : " - pronto");
+  window->copy_tooltip(tip.c_str());
+}
+
 TrayIcon::TrayIcon() = default;
 TrayIcon::~TrayIcon() { destroy(); }
 
@@ -176,7 +184,7 @@ bool TrayIcon::create(const Actions& actions) {
   d->opcodeAtom = XInternAtom(fl_display, "_NET_SYSTEM_TRAY_OPCODE", False);
   d->xembedInfoAtom = XInternAtom(fl_display, "_XEMBED_INFO", False);
   d->window = new TrayWindow(d);
-  d->window->tooltip("AudioRecorder - pronto");
+  d->updateToolTip();
   d->poll();
   Fl::add_timeout(kPollSeconds, Impl::onPoll, d);
   return true;
@@ -197,7 +205,12 @@ bool TrayIcon::available() const { return impl_ && impl_->dockedTo != 0; }
 void TrayIcon::setRecording(bool recording) {
   if (!impl_ || impl_->recording == recording) return;
   impl_->recording = recording;
-  impl_->window->tooltip(recording ? "AudioRecorder - registrazione in corso"
-                                   : "AudioRecorder - pronto");
+  impl_->updateToolTip();
   impl_->window->redraw();
+}
+
+void TrayIcon::setTitle(const std::string& title) {
+  if (!impl_ || impl_->title == title) return;
+  impl_->title = title;
+  impl_->updateToolTip();
 }

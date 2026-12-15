@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cerrno>
 #include <climits>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -110,6 +111,45 @@ std::string programDir() {
 }
 
 std::string configFilePath() { return join(programDir(), "AudioRecorder.ini"); }
+
+std::string folderKey(const std::string& dir) {
+  uint64_t hash = 1469598103934665603ull;  // FNV-1a a 64 bit
+#if defined(_WIN32)
+  int len = MultiByteToWideChar(CP_UTF8, 0, dir.c_str(), -1, nullptr, 0);
+  std::wstring path(len > 0 ? len - 1 : 0, L'\0');
+  if (len > 1) MultiByteToWideChar(CP_UTF8, 0, dir.c_str(), -1, &path[0], len);
+  // Percorso assoluto senza "..", poi forma lunga (niente nomi 8.3 tipo PROGRA~1).
+  DWORD n = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
+  if (n > 0) {
+    std::vector<wchar_t> buf(n);
+    if (GetFullPathNameW(path.c_str(), n, buf.data(), nullptr) > 0) path = buf.data();
+  }
+  n = GetLongPathNameW(path.c_str(), nullptr, 0);
+  if (n > 0) {
+    std::vector<wchar_t> buf(n);
+    if (GetLongPathNameW(path.c_str(), buf.data(), n) > 0) path = buf.data();
+  }
+  for (auto& c : path)
+    if (c == L'/') c = L'\\';
+  while (path.size() > 3 && path.back() == L'\\') path.pop_back();
+  if (!path.empty()) CharLowerBuffW(&path[0], static_cast<DWORD>(path.size()));
+  for (wchar_t c : path) {
+    hash ^= static_cast<uint16_t>(c);
+    hash *= 1099511628211ull;
+  }
+#else
+  // Il percorso del programma è già risolto (realpath / /proc/self/exe).
+  std::string path = dir;
+  while (path.size() > 1 && path.back() == '/') path.pop_back();
+  for (unsigned char c : path) {
+    hash ^= c;
+    hash *= 1099511628211ull;
+  }
+#endif
+  char out[17];
+  std::snprintf(out, sizeof(out), "%016llx", static_cast<unsigned long long>(hash));
+  return out;
+}
 
 std::string homeDir() {
 #if defined(_WIN32)

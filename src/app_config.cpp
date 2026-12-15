@@ -88,6 +88,7 @@ bool AppConfig::load(const std::string& path) {
   if (get("default_device", v)) defaultDevice = v;
   if (get("input_gain_db", v)) inputGainDb = parseDouble(v, 0.0, -40.0, 20.0);
 
+  if (get("window_title", v)) windowTitle = v;
   if (get("mp3_mode", v)) {
     std::string l = lower(v);
     mp3.mode = l == "vbr" ? EncodeMode::VBR : l == "abr" ? EncodeMode::ABR : EncodeMode::CBR;
@@ -108,9 +109,14 @@ bool AppConfig::load(const std::string& path) {
   if (get("file_format", v) && !v.empty()) fileFormat = v;
   if (get("auto_record", v)) autoRecord = parseBool(v, false);
   if (get("start_with_system", v)) startWithSystem = parseBool(v, false);
+  if (get("start_at_boot", v)) startAtBoot = parseBool(v, false);
   if (get("start_minimized", v)) startMinimized = parseBool(v, false);
   if (get("close_to_tray", v)) closeToTray = parseBool(v, true);
   return true;
+}
+
+std::string AppConfig::displayTitle() const {
+  return windowTitle.empty() ? std::string("AudioRecorder") : windowTitle;
 }
 
 bool AppConfig::save(const std::string& path) const {
@@ -123,6 +129,10 @@ bool AppConfig::save(const std::string& path) const {
                "# Segnaposto per folder_format e file_format:\n"
                "#   %%Y anno (4 cifre)  %%y anno (2 cifre)  %%M mese  %%D giorno\n"
                "#   %%h ora  %%m minuti  %%s secondi  %%%% carattere %%\n"
+               "\n"
+               "# Titolo della finestra e del tooltip dell'icona nella barra di sistema\n"
+               "# (utile con più copie del programma; vuoto = AudioRecorder)\n"
+               "window_title = %s\n"
                "\n"
                "# Scheda audio di ingresso predefinita (vuoto = predefinita di sistema)\n"
                "default_device = %s\n"
@@ -154,15 +164,19 @@ bool AppConfig::save(const std::string& path) const {
                "auto_record = %d\n"
                "# Avvia il programma (e la registrazione) all'accesso al sistema (1/0)\n"
                "start_with_system = %d\n"
+               "# Windows: registra all'accensione del PC anche senza accesso utente (1/0).\n"
+               "# Si attiva dalle impostazioni (crea un'attività pianificata, servono i\n"
+               "# permessi di amministratore): modificarlo qui non basta.\n"
+               "start_at_boot = %d\n"
                "# Avvia ridotto a icona nella barra di sistema (1/0)\n"
                "start_minimized = %d\n"
                "# Chiudendo la finestra il programma resta attivo nella barra di sistema (1/0)\n"
                "close_to_tray = %d\n",
-               defaultDevice.c_str(), inputGainDb, encodeModeToString(mp3.mode),
+               windowTitle.c_str(), defaultDevice.c_str(), inputGainDb, encodeModeToString(mp3.mode),
                mp3.bitrateKbps, mp3.vbrQuality, mp3.sampleRate,
                channelModeToString(mp3.channels), mp3.algorithmQuality, outputDir.c_str(),
                folderFormat.c_str(), fileFormat.c_str(), autoRecord ? 1 : 0,
-               startWithSystem ? 1 : 0, startMinimized ? 1 : 0, closeToTray ? 1 : 0);
+               startWithSystem ? 1 : 0, startAtBoot ? 1 : 0, startMinimized ? 1 : 0, closeToTray ? 1 : 0);
   bool ok = std::ferror(f) == 0;
   return std::fclose(f) == 0 && ok;
 }

@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 class TrayIcon {
@@ -31,6 +32,9 @@ class TrayIcon {
 
   // Aggiorna icona, tooltip e voce di menu in base allo stato di registrazione.
   void setRecording(bool recording);
+
+  // Titolo mostrato nel tooltip ("<titolo> - pronto" / "<titolo> - registrazione in corso").
+  void setTitle(const std::string& title);
 
   struct Impl;
 

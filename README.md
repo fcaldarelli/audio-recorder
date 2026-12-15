@@ -8,8 +8,12 @@ Registratore audio MP3 leggero e multipiattaforma (Windows, macOS, Linux), scrit
 - File MP3 scritti su disco in tempo reale; **nuovo file a ogni ora piena**
 - Cartelle giornaliere e nomi dei file con formato personalizzabile
 - Avvio automatico della registrazione all'apertura e avvio automatico con il sistema
+- Windows: registrazione anche all'accensione del PC senza accesso utente (attività pianificata)
 - Icona nella barra di sistema (rossa durante la registrazione) e avvio ridotto a icona
 - Configurazione in un file di testo leggibile (`AudioRecorder.ini`) nella cartella del programma
+- Una sola istanza per cartella: lo stesso eseguibile non si avvia due volte dalla stessa cartella,
+  mentre copie in cartelle diverse funzionano in parallelo, ognuna con la propria configurazione
+- Titolo della finestra e del tooltip dell'icona configurabile, per distinguere le diverse copie
 
 ## Dipendenze
 
@@ -126,10 +130,30 @@ viene agganciata automaticamente appena è disponibile.
 
 ### Avvio con il sistema
 Quando l'opzione è attiva il programma viene registrato per l'avvio all'accesso dell'utente
-con l'argomento `--autostart`, che avvia subito la registrazione con la configurazione salvata:
-- Windows: chiave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-- macOS: `~/Library/LaunchAgents/com.github.audiorecorder.plist`
-- Linux: `~/.config/autostart/audiorecorder.desktop`
+con l'argomento `--autostart`, che avvia subito la registrazione con la configurazione salvata.
+Ogni cartella del programma ha la propria voce (`<id>` è ricavato dal percorso della cartella),
+così più copie in cartelle diverse si avviano tutte:
+- Windows: valore `AudioRecorder-<id>` nella chiave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+- macOS: `~/Library/LaunchAgents/com.github.audiorecorder.<id>.plist`
+- Linux: `~/.config/autostart/audiorecorder-<id>.desktop`
+
+### Registrazione all'accensione del PC, senza accesso (Windows)
+Con l'opzione *"Registra all'accensione del PC anche senza accesso"* il programma crea
+un'attività pianificata `AudioRecorder-<id>`, una per cartella. L'attività gira con l'account
+SYSTEM e parte all'avvio del sistema con 30 secondi di ritardo. Per attivarla o disattivarla
+Windows chiede la conferma di amministratore (UAC).
+
+- All'accensione il programma parte in background, senza finestra né icona, e registra con la
+  configurazione della cartella. Se la scheda audio non è pronta o si scollega, riprova da solo.
+- Quando un utente apre il programma (anche con l'avvio automatico all'accesso), la copia
+  visibile subentra: quella in background chiude il file e la registrazione prosegue nella
+  copia visibile, con una pausa di 1-2 secondi e un nuovo file.
+- Quando la copia visibile termina (disconnessione dell'utente o *Esci*), quella in background
+  riprende a registrare. Per fermare del tutto la registrazione va disattivata l'opzione.
+- La copia in background scrive un registro in `AudioRecorder-background.log`, nella cartella
+  del programma.
+- L'account SYSTEM non può scrivere su cartelle di rete o unità mappate: la cartella di
+  destinazione deve essere su un disco locale.
 
 ### File di configurazione
 `AudioRecorder.ini` viene creato al primo avvio nella cartella dell'eseguibile

@@ -7,8 +7,10 @@
 #include "app_config.h"
 #include "audio_engine.h"
 #include "autostart.h"
+#include "boot_task.h"
 #include "main_window.h"
 #include "paths.h"
+#include "single_instance.h"
 
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
@@ -33,11 +35,29 @@ struct ComApartment {
 
 int main(int argc, char** argv) {
 #ifdef _WIN32
+  // Modalità senza interfaccia (vedi boot_task.h): gestite prima di tutto il resto.
+  for (int i = 1; i < argc; ++i) {
+    if (std::strcmp(argv[i], bootTask::kHelperArgument) == 0)
+      return bootTask::runHelper(i + 1 < argc ? argv[i + 1] : "");
+    if (std::strcmp(argv[i], bootTask::kBackgroundArgument) == 0) return bootTask::runBackground();
+  }
   ComApartment comApartment;
 #endif
   bool launchedAtLogin = false;
   for (int i = 1; i < argc; ++i)
     if (std::strcmp(argv[i], autostart::kArgument) == 0) launchedAtLogin = true;
+
+  // Una sola istanza per cartella: istanze avviate da cartelle diverse sono indipendenti
+  // (ognuna con il proprio AudioRecorder.ini).
+  SingleInstance instance;
+  if (!instance.acquire(paths::programDir())) {
+    if (!launchedAtLogin) {
+      fl_message_title_default("AudioRecorder");
+      fl_alert("AudioRecorder è già in esecuzione da questa cartella:\n%s",
+               paths::programDir().c_str());
+    }
+    return 0;
+  }
 
   AppConfig config;
   const std::string configPath = paths::configFilePath();
@@ -48,7 +68,7 @@ int main(int argc, char** argv) {
 
   Fl::scheme("gtk+");
   Fl::visual(FL_DOUBLE | FL_INDEX);
-  fl_message_title_default("AudioRecorder");
+  fl_message_title_default(config.displayTitle().c_str());
 
   // Mantiene la voce di avvio automatico allineata al percorso attuale dell'eseguibile.
   std::string error;
@@ -62,7 +82,9 @@ int main(int argc, char** argv) {
   engine.setGainDb(config.inputGainDb);
 
   MainWindow window(engine, config);
-  window.startup(launchedAtLogin || config.autoRecord, config.startMinimized);
+  // Se un'istanza in background stava registrando, la registrazione prosegue qui.
+  window.startup(launchedAtLogin || config.autoRecord || instance.tookOverFromBackground(),
+                 config.startMinimized);
 
   // Non Fl::run(): il programma deve restare attivo anche con la finestra nascosta
   // (solo icona nella barra di sistema), finché l'utente non sceglie "Esci".

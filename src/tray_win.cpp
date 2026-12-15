@@ -5,6 +5,7 @@
 #include <shellapi.h>
 
 #include <cstring>
+#include <string>
 
 namespace {
 
@@ -63,6 +64,7 @@ struct TrayIcon::Impl {
   HICON iconRec = nullptr;
   bool recording = false;
   bool added = false;
+  std::wstring title = L"AudioRecorder";
   UINT taskbarCreatedMsg = 0;
 
   void fill(NOTIFYICONDATAW& nid, UINT flags) {
@@ -73,9 +75,9 @@ struct TrayIcon::Impl {
     nid.uFlags = flags;
     nid.uCallbackMessage = kCallbackMsg;
     nid.hIcon = recording ? iconRec : iconIdle;
-    const wchar_t* tip =
-        recording ? L"AudioRecorder - registrazione in corso" : L"AudioRecorder - pronto";
-    wcsncpy(nid.szTip, tip, sizeof(nid.szTip) / sizeof(wchar_t) - 1);
+    // szTip ha spazio per 127 caratteri: un titolo più lungo viene troncato.
+    const std::wstring tip = title + (recording ? L" - registrazione in corso" : L" - pronto");
+    wcsncpy(nid.szTip, tip.c_str(), sizeof(nid.szTip) / sizeof(wchar_t) - 1);
   }
 
   bool add() {
@@ -197,5 +199,15 @@ bool TrayIcon::available() const { return impl_ && impl_->hwnd; }
 void TrayIcon::setRecording(bool recording) {
   if (!impl_ || impl_->recording == recording) return;
   impl_->recording = recording;
+  impl_->update();
+}
+
+void TrayIcon::setTitle(const std::string& title) {
+  if (!impl_) return;
+  int len = MultiByteToWideChar(CP_UTF8, 0, title.c_str(), -1, nullptr, 0);
+  std::wstring w(len > 0 ? len - 1 : 0, L'\0');
+  if (len > 1) MultiByteToWideChar(CP_UTF8, 0, title.c_str(), -1, &w[0], len);
+  if (w == impl_->title) return;
+  impl_->title = w;
   impl_->update();
 }

@@ -17,6 +17,11 @@ std::string programDir();
 // Percorso del file di configurazione (nella cartella del programma).
 std::string configFilePath();
 
+// Identificativo stabile di una cartella: 16 cifre esadecimali ricavate dal percorso
+// normalizzato (su Windows senza distinzione tra maiuscole e minuscole). Distingue le copie
+// del programma in cartelle diverse (istanza unica, voci di avvio automatico).
+std::string folderKey(const std::string& dir);
+
 // Cartella home dell'utente.
 std::string homeDir();
 

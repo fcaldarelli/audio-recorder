@@ -6,6 +6,7 @@
 #import <Cocoa/Cocoa.h>
 
 #include <cstring>
+#include <string>
 
 
 @interface ARTrayTarget : NSObject {
@@ -26,6 +27,12 @@ struct TrayIcon::Impl {
   NSImage* iconIdle = nil;
   NSImage* iconRec = nil;
   bool recording = false;
+  std::string title = "AudioRecorder";
+
+  void updateToolTip() {
+    std::string tip = title + (recording ? " - registrazione in corso" : " - pronto");
+    [item button].toolTip = [NSString stringWithUTF8String:tip.c_str()];
+  }
 };
 
 @implementation ARTrayTarget
@@ -106,7 +113,7 @@ bool TrayIcon::create(const Actions& actions) {
     return false;
   }
   [d->item button].image = d->iconIdle;
-  [d->item button].toolTip = @"AudioRecorder - pronto";
+  d->updateToolTip();
   [d->item setMenu:d->menu];
   return true;
 }
@@ -132,7 +139,12 @@ void TrayIcon::setRecording(bool recording) {
   Impl* d = impl_.get();
   d->recording = recording;
   [d->item button].image = recording ? d->iconRec : d->iconIdle;
-  [d->item button].toolTip =
-      recording ? @"AudioRecorder - registrazione in corso" : @"AudioRecorder - pronto";
+  d->updateToolTip();
   [d->toggleItem setTitle:recording ? @"Ferma registrazione" : @"Avvia registrazione"];
+}
+
+void TrayIcon::setTitle(const std::string& title) {
+  if (!impl_ || impl_->title == title) return;
+  impl_->title = title;
+  if (impl_->item) impl_->updateToolTip();
 }

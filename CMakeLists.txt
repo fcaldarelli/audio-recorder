@@ -38,12 +38,13 @@ set(APP_SOURCES
   src/main_window.cpp
   src/settings_dialog.cpp
   src/folder_picker.cpp
+  src/single_instance.cpp
   src/tray_icon_image.cpp
 )
 
 # Icona nella barra di sistema: implementazione nativa per ciascuna piattaforma.
 if(WIN32)
-  list(APPEND APP_SOURCES src/tray_win.cpp)
+  list(APPEND APP_SOURCES src/tray_win.cpp src/boot_task_win.cpp)
 elseif(APPLE)
   list(APPEND APP_SOURCES src/tray_mac.mm)
 else()
@@ -95,7 +96,7 @@ target_compile_definitions(AudioRecorder PRIVATE
 
 target_link_libraries(AudioRecorder PRIVATE fltk::fltk miniaudio mp3lame)
 if(WIN32)
-  target_link_libraries(AudioRecorder PRIVATE shell32 ole32)
+  target_link_libraries(AudioRecorder PRIVATE shell32 ole32 advapi32)
 elseif(APPLE)
   target_link_libraries(AudioRecorder PRIVATE "-framework Cocoa")
 else()

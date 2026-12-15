@@ -1,6 +1,7 @@
 #include "main_window.h"
 
 #include "autostart.h"
+#include "boot_task.h"
 #include "paths.h"
 #include "settings_dialog.h"
 #include "vu_meter.h"
@@ -11,6 +12,9 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Hor_Nice_Slider.H>
 #include <FL/fl_ask.H>
+#ifdef _WIN32
+#include <FL/platform.H>
+#endif
 
 #include <cmath>
 #include <cstdio>
@@ -119,6 +123,7 @@ void MainWindow::startup(bool startRecordingNow, bool startMinimized) {
   };
   actions.quit = [this] { quit(); };
   tray_.create(actions);
+  updateTitle();
 
   populateDevices(config_.defaultDevice);
   std::string error;
@@ -203,7 +208,6 @@ void MainWindow::updateRecordButton() {
     recordButton_->labelcolor(FL_WHITE);
     deviceChoice_->deactivate();
     refreshButton_->deactivate();
-    label("\xE2\x97\x8F REC - AudioRecorder");
     tray_.setRecording(true);
   } else {
     recordButton_->label("@circle   Avvia registrazione");
@@ -211,10 +215,19 @@ void MainWindow::updateRecordButton() {
     recordButton_->labelcolor(kRecordRed);
     deviceChoice_->activate();
     refreshButton_->activate();
-    label("AudioRecorder");
     tray_.setRecording(false);
   }
+  updateTitle();
   recordButton_->redraw();
+}
+
+void MainWindow::updateTitle() {
+  const std::string title = config_.displayTitle();
+  // Durante la registrazione il titolo è preceduto da "● REC - ".
+  const std::string text = uiRecording_ ? "\xE2\x97\x8F REC - " + title : title;
+  if (!label() || text != label()) copy_label(text.c_str());
+  tray_.setTitle(title);
+  fl_message_title_default(title.c_str());
 }
 
 void MainWindow::setStatus(const std::string& text, bool error) {
@@ -287,16 +300,30 @@ void MainWindow::openSettings() {
   AppConfig edited = config_;
   if (!showSettingsDialog(edited, engine_.inputDevices(), uiRecording_)) return;
 
+  const bool bootChanged = edited.startAtBoot != config_.startAtBoot;
   const bool deviceChanged = edited.defaultDevice != config_.defaultDevice;
   const bool rateChanged = edited.mp3.sampleRate != config_.mp3.sampleRate;
   edited.inputGainDb = config_.inputGainDb;
   config_ = edited;
   saveConfig();
+  updateTitle();
 
   std::string error;
   if (!autostart::setEnabled(config_.startWithSystem, error)) {
     fl_alert("Avvio automatico: %s", error.c_str());
   }
+#ifdef _WIN32
+  if (bootChanged) {
+    error.clear();
+    if (!bootTask::setEnabled(config_.startAtBoot, shown() ? fl_xid(this) : nullptr, error)) {
+      config_.startAtBoot = !config_.startAtBoot;  // l'attività non è cambiata
+      saveConfig();
+      fl_alert("Registrazione all'accensione del PC: %s", error.c_str());
+    }
+  }
+#else
+  (void)bootChanged;
+#endif
 
   if (!uiRecording_) {
     if (deviceChanged) {
