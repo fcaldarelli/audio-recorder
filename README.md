@@ -47,6 +47,8 @@ Su macOS per un binario universal (Apple Silicon + Intel):
 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`.
 
 Su Windows per la versione a 32 bit: `-A Win32` (64 bit: `-A x64`).
+Per far funzionare l'eseguibile anche su Windows 7/8 va compilato con Visual Studio 2022
+(toolset v143): il runtime di Visual Studio 2026 richiede Windows 10 o successivo.
 
 Versione dell'applicazione (predefinita in `CMakeLists.txt`): `-DAPP_VERSION_STRING=1.1.0`.
 Nelle build da tag la CI la ricava dal tag stesso.

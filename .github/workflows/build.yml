@@ -17,11 +17,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Windows: runner con Visual Studio 2022 (toolset v143). Il runtime di Visual Studio 2026
+          # (v145) richiede Windows 10 (usa GetSystemTimePreciseAsFileTime), mentre v143
+          # funziona ancora su Windows 7/8.
           - name: windows-x64
-            os: windows-latest
+            os: windows-2022
             arch: x64
           - name: windows-x86
-            os: windows-latest
+            os: windows-2022
             arch: Win32
           - name: macos-universal
             os: macos-latest
