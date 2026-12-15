@@ -16,7 +16,25 @@
 #include <cstring>
 #include <string>
 
+#ifdef _WIN32
+#include <ole2.h>
+
+// Il thread dell'interfaccia deve essere un apartment COM single-threaded (STA): i dialoghi
+// della shell (scelta cartella) e il drag & drop di FLTK lo richiedono e, in un thread MTA, si
+// bloccano. miniaudio inizializza COM come MTA sul thread che crea il contesto audio, quindi
+// va inizializzato STA prima di AudioEngine::init() (miniaudio tollera RPC_E_CHANGED_MODE).
+struct ComApartment {
+  bool ok = SUCCEEDED(OleInitialize(nullptr));
+  ~ComApartment() {
+    if (ok) OleUninitialize();
+  }
+};
+#endif
+
 int main(int argc, char** argv) {
+#ifdef _WIN32
+  ComApartment comApartment;
+#endif
   bool launchedAtLogin = false;
   for (int i = 1; i < argc; ++i)
     if (std::strcmp(argv[i], autostart::kArgument) == 0) launchedAtLogin = true;
