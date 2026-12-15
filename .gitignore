@@ -1,0 +1,8 @@
+build/
+build-*/
+dist/
+.vscode/
+.idea/
+.DS_Store
+AudioRecorder.ini
+recordings/

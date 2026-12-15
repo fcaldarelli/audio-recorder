@@ -1,0 +1,100 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+          - name: macos-universal
+            os: macos-latest
+          - name: linux-x64
+            os: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dipendenze di sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-dev \
+            libxrender-dev libxfixes-dev libfontconfig1-dev libfreetype-dev
+
+      - name: Configurazione
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $EXTRA
+
+      - name: Compilazione
+        run: cmake --build build --config Release --parallel
+
+      - name: Pacchetto (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/Release/AudioRecorder.exe dist/
+          Copy-Item README.md dist/
+          Compress-Archive -Path dist/* -DestinationPath AudioRecorder-${{ matrix.name }}.zip
+
+      - name: Pacchetto (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # Il bundle è già firmato ad-hoc dalla build (vedi CMakeLists.txt).
+          codesign --verify --strict --verbose=2 build/AudioRecorder.app
+          mkdir dist
+          cp -R build/AudioRecorder.app dist/
+          cp README.md dist/
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent AudioRecorder.app ../AudioRecorder-${{ matrix.name }}.zip)
+          (cd dist && zip -q ../AudioRecorder-${{ matrix.name }}.zip README.md)
+
+      - name: Pacchetto (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/AudioRecorder
+          cp build/AudioRecorder README.md dist/AudioRecorder/
+          strip dist/AudioRecorder/AudioRecorder
+          tar -C dist -czf AudioRecorder-${{ matrix.name }}.tar.gz AudioRecorder
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AudioRecorder-${{ matrix.name }}
+          path: |
+            AudioRecorder-${{ matrix.name }}.zip
+            AudioRecorder-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
