@@ -32,6 +32,8 @@ FetchContent_Declare(fltk
   URL https://github.com/fltk/fltk/archive/refs/tags/release-1.4.5.tar.gz
   URL_HASH SHA256=7715e69ce081fa9ce6da48bb0dd3b07a4cf2cf937813814c04272f36fff593ea
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  # Corregge FL/math.h per MSVC recenti (Visual Studio 2026): vedi patch_fltk.cmake.
+  PATCH_COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/patch_fltk.cmake"
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(fltk)
 
